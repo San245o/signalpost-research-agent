@@ -1,6 +1,7 @@
 """Frozen strategy identifiers included in receipts and reproducible run reports."""
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 STRATEGIES = {
+    "jsonl_transport": "2", "output_checkpoint": "2",
     "registry_identity": "2", "registry_accounts": "2", "registry_roles": "2",
     "registry_workplaces": "2", "registry_events": "1", "registered_website": "2",
     "nav_employer": "3", "email_domain": "2", "name_domain": "4",

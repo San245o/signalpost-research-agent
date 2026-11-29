@@ -52,7 +52,7 @@ def build(args):
             p=urlsplit(url);seen.add(host_of(url));urls.append(urlunsplit((p.scheme,p.netloc,'/','','')))
     rng=random.Random(args.seed);rng.shuffle(urls);urls=urls[:args.limit]
     previous=[];journal=state/'observations.jsonl'
-    if journal.exists():previous=[json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines() if line.strip()]
+    if journal.exists():previous=[json.loads(line) for line in journal.read_text(encoding='utf-8').split('\n') if line.strip()]
     completed={item['requested_url'] for item in previous};todo=queue.Queue();done=queue.Queue()
     for url in urls:
         if url not in completed:todo.put(url)

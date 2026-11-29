@@ -7,7 +7,7 @@ from pathlib import Path
 
 def read(directory):
     directory=Path(directory)
-    rows=[json.loads(l) for l in (directory/'envelopes.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()]
+    rows=[json.loads(line) for line in (directory/'envelopes.jsonl').read_text(encoding='utf-8').split('\n') if line.strip()]
     report=json.loads((directory/'run-report.json').read_text(encoding='utf-8'))
     coverage=collections.Counter();claims=collections.Counter();sites={}
     for row in rows:

@@ -10,6 +10,7 @@ from signalpost.net import Response
 from signalpost.records import atomic_write,canonical,semantic_claims
 from signalpost.runner import run_batch
 from signalpost.viewer import render
+from signalpost.jsonl import iter_records
 
 
 def replay(source,output):
@@ -19,8 +20,8 @@ def replay(source,output):
         row=json.loads(p.read_text(encoding='utf-8'))
         metadata[(row['final_url'],row['content_sha256'])]=row
     lookup={}
-    for line in (source/'attempts.jsonl').read_text(encoding='utf-8').splitlines():
-        row=json.loads(line);key=(row.get('url'),row.get('content_sha256'));meta=metadata.get(key,{})
+    for row in iter_records((source/'attempts.jsonl').read_text(encoding='utf-8')):
+        key=(row.get('url'),row.get('content_sha256'));meta=metadata.get(key,{})
         digest=row.get('content_sha256');path=source/'sources'/((digest or '')+'.bin')
         body=path.read_bytes() if path.exists() else b''
         if body and hashlib.sha256(body).hexdigest()!=digest:
@@ -31,7 +32,7 @@ def replay(source,output):
     def transport(url,headers):
         import copy
         return copy.copy(lookup[url]) if url in lookup else Response(url,error='URL was not in the saved run')
-    old=[json.loads(line) for line in (source/'submission.jsonl').read_text(encoding='utf-8').splitlines()]
+    old=list(iter_records((source/'submission.jsonl').read_text(encoding='utf-8')))
     # Seed the history with the original, with original capture locations recorded.
     from signalpost.records import refresh
     for row in old:refresh(row,output/'snapshots',captures=source/'sources')

@@ -1,4 +1,16 @@
-# Verification for version 3.1
+# Verification
+
+## Unicode transport correction, version 3.2
+
+The previously submitted code was reproduced with a valid two-record JSONL manifest containing Unicode line separators inside a metadata string. It exited with code 2 before creating submission.jsonl. The corrected executable accepts that same file and writes one terminal envelope per input. This zero-request entrypoint reproduction intentionally has no acquired company facts and emits failed research states; it establishes parsing and output behavior only.
+
+The focused CLI integration separately fetches source fixtures through the ordinary transport, preserves literal Unicode in scraped descriptions and evidence, emits completed results for duplicate inputs, passes the source audit and remains unchanged on repeat execution. It blocks actual network connections. Legacy files containing literal Unicode separators are also read correctly. A simulated coordinator setup failure leaves complete per-input failed checkpoints and the original traceback.
+
+160 tests ran locally: 159 passed and one optional rendering test was skipped. The Unicode cases cover U+0085, U+2028 and U+2029; LF and CRLF; plain and gzip inputs; output round trips; legacy output auditing; refresh; and durable failure checkpoints. Concurrent duplicate-input validation also exposed a Windows capture read/write race. Capture existence/hash/write cycles now share bounded in-process locks and binary replacement retries transient permission errors. Existing capture-corruption checks remain enabled.
+
+The exact organiser traceback, input and evaluated commit were not supplied. This is a reproduced defect consistent with the reported class of failure, not proof of the organiser's exact call stack. See [the incident report](UNICODE-INCIDENT.md). The earlier 100-company evidence below belongs to version 3.1; it is not a new version 3.2 live benchmark.
+
+## Earlier verification, version 3.1
 
 This release adds nested JSON-LD reference resolution, scoped microdata/RDFa and business subtypes, readable company-description fallback, explicit inline recruitment advertisements and linked public Greenhouse/Lever boards. The research viewer now presents cited business-question briefs, financial cards, six topic tabs, readable facts, hiring relationships and a dated activity timeline. It retains search, comparison, evidence inspection and export.
 

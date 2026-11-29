@@ -101,6 +101,19 @@ def run_batch(items, output, *, run_id=None, snapshots=None, workers=8, max_seco
     sources.mkdir(exist_ok=True)
     snapshot_dir = Path(snapshots) if snapshots else output / "snapshots"
     budget = Budget(request_budget if request_budget is not None else len(items) * 20, max_seconds)
+    journal = output / "envelopes.jsonl"
+    results = {}
+    incomplete = {i: failed_result(item, run_id, sources,
+                  "Research has not completed for this input; this checkpoint contains no finished result", budget)
+                  for i, item in enumerate(items)}
+    def checkpoint():
+        # An interrupted or unexpectedly failed run still leaves one explicit
+        # terminal result per input. Finished results replace the failure markers.
+        body = ''.join(canonical(public_envelope(results.get(i, incomplete[i]))) + '\n'
+                       for i in range(len(items)))
+        atomic_write(journal, body)
+        atomic_write(output / 'submission.jsonl', body)
+    checkpoint()
     disk_cache=ResponseCache(cache_dir) if cache_dir else None
     renderer=None
     if browser:
@@ -111,7 +124,6 @@ def run_batch(items, output, *, run_id=None, snapshots=None, workers=8, max_seco
     website_seeds,seed_report=load_seeds({item['organisation_number'] for item in items},path=candidate_map,
                 url=candidate_map_url,sha256=candidate_map_sha256,client=seed_client) if candidate_map or candidate_map_url else ({},{'disabled':True})
     processor = processor or research
-    results = {}
     records = {}
     warnings = list(warnings or [])
     discovery_done = set()
@@ -119,17 +131,9 @@ def run_batch(items, output, *, run_id=None, snapshots=None, workers=8, max_seco
     if websites and nav_pages:
         nav_client = Client(budget, "shared_nav", timeout=timeout, company_seconds=min(240, max_seconds * .5, max(10,len(items)*2.5)), transport=transport,captures=sources,disk_cache=disk_cache,fresh=fresh)
         threading.Thread(target=nav.build, args=(nav_client, nav_pages), name="nav-feed", daemon=True).start()
-    journal = output / "envelopes.jsonl"
     attempts_path = output / "attempts.jsonl"
-    journal.write_text("", encoding="utf-8")
     interrupted = False
     last_checkpoint=[time.monotonic()]
-    def checkpoint():
-        # Each checkpoint contains one row per completed input, never duplicate
-        # core/discovery rows. Both conventional names stay readable during work.
-        body = "".join(canonical(public_envelope(results[i])) + "\n" for i in sorted(results))
-        atomic_write(journal, body)
-        atomic_write(output / "submission.jsonl", body)
     with attempts_path.open("w", encoding="utf-8") as attempts:
         def ledger_write(org, ledger):
             for row in ledger:

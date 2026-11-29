@@ -10,13 +10,14 @@ import threading
 import time
 from pathlib import Path
 from .net import utcnow
+from .jsonl import dumps as jsonl_dumps
 
 STATES = {"available", "not_available", "blocked", "not_applicable", "ambiguous", "failed"}
 FAMILIES = ("legal_name", "official_website", "annual_accounts_latest", "leader", "workplace", "company_profile", "hiring_signal", "dated_activity")
 
 
 def canonical(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return jsonl_dumps(value)
 
 
 def atomic_write(path, text):
@@ -90,12 +91,12 @@ class Profile:
         self.captures.mkdir(parents=True, exist_ok=True)
         path = self.captures / (response.digest + ".bin")
         # Bytes with the same digest are immutable, safe for concurrent writers.
-        if not path.exists():
-            temp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-            temp.write_bytes(response.body)
-            temp.replace(path)
-        elif response.digest not in self._verified_captures and hashlib.sha256(path.read_bytes()).hexdigest() != response.digest:
-            raise ValueError("Existing source capture failed hash verification")
+        from .cache import write_bytes, capture_lock
+        with capture_lock(path):
+            if not path.exists():
+                write_bytes(path, response.body)
+            elif response.digest not in self._verified_captures and hashlib.sha256(path.read_bytes()).hexdigest() != response.digest:
+                raise ValueError("Existing source capture failed hash verification")
         self._verified_captures.add(response.digest)
         eid = "ev-" + hashlib.sha256(canonical(key).encode()).hexdigest()[:20]
         row = {"id": eid, "source_url": response.url, "source_class": source_class,

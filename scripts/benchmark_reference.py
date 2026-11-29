@@ -15,7 +15,7 @@ def main():
     args=p.parse_args();args.out.mkdir(parents=True,exist_ok=True)
     for name in ('SERPER_API_KEY','SERPER_API_KEYS','EXA_API_KEY','PARALLEL_API_KEY','TAVILY_API_KEY'):
         os.environ.pop(name,None)
-    items=[json.loads(line) for line in args.manifest.read_text(encoding='utf-8').splitlines() if line.strip()]
+    items=[json.loads(line) for line in args.manifest.read_text(encoding='utf-8').split('\n') if line.strip()]
     orgs=[str(row['organisation_number']) for row in items]
     plain=args.out/'input.txt';plain.write_text('\n'.join(orgs)+'\n',encoding='utf-8')
     sys.path.insert(0,str(args.repo.resolve()))

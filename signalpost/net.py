@@ -174,22 +174,23 @@ class Client:
         if not self.captures or not response.body:
             return
         from pathlib import Path
-        from .cache import write_bytes
+        from .cache import write_bytes, capture_lock
         from .strategies import VERSION
         directory = Path(self.captures)
         path = directory / (response.digest + '.bin')
-        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != response.digest:
-            raise ValueError('Existing source capture failed hash verification')
-        if not path.exists():
-            write_bytes(path, response.body)
-            try:
-                if hashlib.sha256(path.read_bytes()).hexdigest()!=response.digest:
-                    raise ValueError('New source capture failed hash verification')
-            except (OSError,ValueError):
-                # Failed writes/readbacks are not valid source captures. Preserve
-                # the rejected file for diagnosis, without a successful receipt.
-                path.replace(path.with_suffix('.rejected'))
-                raise
+        with capture_lock(path):
+            if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != response.digest:
+                raise ValueError('Existing source capture failed hash verification')
+            if not path.exists():
+                write_bytes(path, response.body)
+                try:
+                    if hashlib.sha256(path.read_bytes()).hexdigest()!=response.digest:
+                        raise ValueError('New source capture failed hash verification')
+                except (OSError,ValueError):
+                    # Failed writes/readbacks are not valid source captures. Preserve
+                    # the rejected file for diagnosis, without a successful receipt.
+                    path.replace(path.with_suffix('.rejected'))
+                    raise
         metadata = {'requested_url': response.requested_url or response.url, 'final_url': response.url,
                     'redirect_chain': response.redirect_chain, 'http_status': response.status,
                     'retrieved_at': response.retrieved_at, 'content_sha256': response.digest,

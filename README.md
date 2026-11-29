@@ -60,10 +60,12 @@ Optional browser rendering uses the separately pinned `requirements-browser.txt`
 
 ## Submission and showcase
 
-Agent: **Signalpost Research Agent 3.1**. Default research uses no LLM, paid API or third-party Python package. Expected external API/model fees are **US$0 per official run** in the default keyless mode; evaluator compute and network costs are excluded. Optional paid adapters stay disabled unless explicitly selected.
+Agent: **Signalpost Research Agent 3.2**. Default research uses no LLM, paid API or third-party Python package. Expected external API/model fees are **US$0 per official run** in the default keyless mode; evaluator compute and network costs are excluded. Optional paid adapters stay disabled unless explicitly selected.
 
 [100-company smoke and validation report](docs/VERIFICATION.md) · [Machine-readable verification](docs/verification.json) · [Models, APIs, cache provenance and licences](docs/SOURCES.md)
 
 [JBOX product showcase](https://signalpost-builderr-sankeerth-preview.sites.jboxai.com/) is the existing separately deployed showcase. Its deployment and historical sample data are separate from this agent release. The current agent also writes its own offline research viewer to `out/index.html`.
 
 The current 100-company validation replays previously acquired public responses and is labelled offline. The report separately identifies the previous full live cohort and the focused live check. No precomputed profiles are inputs to official research.
+
+Version 3.2 corrects Unicode JSONL framing and creates per-input failure checkpoints before optional setup. The [incident report](docs/UNICODE-INCIDENT.md) documents the reproduced failure in the previously submitted code, the correction and its verification. Earlier 100-company results belong to version 3.1 and are retained as historical evidence.

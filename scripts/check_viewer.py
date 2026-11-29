@@ -5,7 +5,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'runs/smoke-100').resolve()
-expected=len((root/'submission.jsonl').read_text(encoding='utf-8').splitlines())
+expected=sum(1 for line in (root/'submission.jsonl').read_text(encoding='utf-8').split('\n') if line.strip())
 errors=[]
 with sync_playwright() as p:
     browser=p.chromium.launch(channel='msedge',headless=True)
@@ -43,7 +43,7 @@ with sync_playwright() as p:
     assert page.locator('#evbody pre').count()>=1
     page.keyboard.press('Escape')
     assert not page.locator('#evidence').is_visible()
-    rows=[json.loads(x) for x in (root/'submission.jsonl').read_text(encoding='utf-8').splitlines()]
+    rows=[json.loads(x) for x in (root/'submission.jsonl').read_text(encoding='utf-8').split('\n') if x.strip()]
     org=rows[0]['organisation_number']
     page.locator('#search').fill(org)
     assert page.locator('#list .company').count()==1
@@ -52,7 +52,7 @@ with sync_playwright() as p:
         page.locator('#export').click()
     download=downloaded.value
     download.save_as(str(root/'viewer-export.jsonl'))
-    assert len((root/'viewer-export.jsonl').read_text(encoding='utf-8').splitlines())==2
+    assert sum(1 for line in (root/'viewer-export.jsonl').read_text(encoding='utf-8').split('\n') if line.strip())==2
     page.locator('#question').fill('Who runs this company?')
     page.locator('#ask').click()
     assert 'Answer from captured evidence' in page.locator('#detail').inner_text()

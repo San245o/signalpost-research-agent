@@ -95,6 +95,13 @@ def main(argv=None):
     except OSError as exc:
         print(f"Cannot persist evaluator output: {exc}", file=sys.stderr)
         return 1
+    except Exception:
+        # Keep the coordinator traceback and its last durable per-input results.
+        # A failure must stay visible instead of becoming an apparent success.
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        print(f"Research failed; inspect the saved checkpoint in {directory}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

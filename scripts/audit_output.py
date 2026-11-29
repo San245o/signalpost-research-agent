@@ -10,11 +10,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from signalpost.net import Response
 from signalpost.records import validate, atomic_write
+from signalpost.jsonl import iter_records
 
 
 def audit(directory, expected=None):
     directory=Path(directory)
-    rows=[json.loads(line) for line in (directory/'submission.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
+    rows=list(iter_records((directory/'submission.jsonl').read_text(encoding='utf-8')))
     failures=[]; cache={}; claims=0; evidence=0; sentence_count=0; errors=0
     for i,env in enumerate(rows):
         try:

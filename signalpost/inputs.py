@@ -45,7 +45,7 @@ def load_manifest(path):
     if body is not None:
         rows = body if isinstance(body, list) else [body]
     else:
-        lines = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        lines = [line for line in text.split('\n') if line.strip() and not line.lstrip().startswith("#")]
         if not lines:
             raise ValueError("The supplied manifest has no records")
         if lines[0].lstrip().startswith(("{", '"')):

@@ -3,16 +3,40 @@ import hashlib
 import json
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 
+_capture_locks = [threading.RLock() for _ in range(64)]
+
+
+def capture_lock(path):
+    # Bound lock memory while serializing a capture's existence/hash/write cycle.
+    key = os.path.normcase(os.path.abspath(path))
+    return _capture_locks[hash(key) % len(_capture_locks)]
+
+
 def write_bytes(path, body):
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-    temp.write_bytes(body)
-    temp.replace(path)
+    with capture_lock(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        temp.write_bytes(body)
+        try:
+            for attempt in range(8):
+                try:
+                    temp.replace(path)
+                    return
+                except PermissionError:
+                    if attempt == 7:
+                        raise
+                    time.sleep(min(.05 * 2**attempt, .4))
+        finally:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 class ResponseCache:
