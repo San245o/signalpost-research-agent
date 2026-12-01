@@ -162,6 +162,13 @@ METRICS = {
     "total_assets": ("eiendeler", "sumEiendeler"),
     "equity": ("egenkapitalGjeld", "egenkapital", "sumEgenkapital"),
     "total_debt": ("egenkapitalGjeld", "gjeldOversikt", "sumGjeld"),
+    "operating_expenses": ("resultatregnskapResultat", "driftsresultat", "driftskostnad", "sumDriftskostnad"),
+    "net_financial_items": ("resultatregnskapResultat", "finansresultat", "nettoFinans"),
+    "tax_expense": ("resultatregnskapResultat", "ordinaertResultatSkattekostnad"),
+    "fixed_assets": ("eiendeler", "anleggsmidler", "sumAnleggsmidler"),
+    "current_assets": ("eiendeler", "omloepsmidler", "sumOmloepsmidler"),
+    "short_term_debt": ("egenkapitalGjeld", "gjeldOversikt", "kortsiktigGjeld", "sumKortsiktigGjeld"),
+    "long_term_debt": ("egenkapitalGjeld", "gjeldOversikt", "langsiktigGjeld", "sumLangsiktigGjeld"),
 }
 
 
@@ -321,3 +328,32 @@ def registry_events(profile,client):
         profile.add('dated_activity',{'title':'Registry record updated ('+str(entry.get('endringstype') or 'Endring')+')',
                     'date':day,'url':url,'event_type':'registry_update','publisher_type':'official_registry'},
                     response,spans[path],period=day,pointer='/'+'/'.join(map(str,path)))
+
+
+def group_relationships(profile,client,record):
+    if record.get('erIKonsern') is not True:return
+    response=client.get(BASE+'konsernstruktur/'+profile.org,robots=False,retries=0)
+    if response.status!=200:
+        profile.error('group_relationships','Group structure was unavailable',response.state);return
+    data,spans=json_document(response)
+    nodes={};stack=[(data,(),None,0)]
+    while stack and len(nodes)<1000:
+        node,path,parent,depth=stack.pop()
+        if not isinstance(node,dict) or depth>20:continue
+        org=str(node.get('organisasjonsnummer') or '')
+        if not re.fullmatch(r'\d{9}',org) or org in nodes:continue
+        nodes[org]={'name':node.get('navn'),'parent':str(node.get('parentOrganisasjonsnummer') or parent or ''),'path':path}
+        for i,child in enumerate(node.get('children') or []):stack.append((child,path+('children',i),org,depth+1))
+    if profile.org not in nodes:
+        profile.error('group_relationships','Returned group does not contain the requested entity');return
+    record['_group_tree']=nodes
+    parent=nodes[profile.org]['parent']
+    relations=[(org,'subsidiary') for org,node in nodes.items() if node['parent']==profile.org]
+    if parent in nodes:relations.append((parent,'parent'))
+    root=next((org for org,node in nodes.items() if not node['parent']),None)
+    if root and root not in {profile.org,parent}:relations.append((root,'ultimate_parent'))
+    for org,relation in relations[:40]:
+        node=nodes[org]
+        if not isinstance(node['name'],str):continue
+        profile.add('group_relationship',{'organisation_number':org,'name':node['name'],'relationship':relation},
+                    response,spans[node['path']],pointer='/'+'/'.join(map(str,node['path'])))

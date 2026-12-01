@@ -1,0 +1,52 @@
+{
+  "implementation_version": "3.2.0",
+  "runtime_sha256": "5379fe29509a5b215e279c7f4344fd2db6bd214fc449df0b6f25ba855b9ffa6e",
+  "tests": {
+    "run": 160,
+    "passed": 159,
+    "skipped": 1,
+    "log": "runs/unicode-incident/suite.log"
+  },
+  "entrypoint_reproduction": {
+    "evaluated_commit_not_confirmed_by_organiser": true,
+    "reproduced_submitted_repository_commit": "d718767af5aa4704aae42ab9c4bdcd30e72e56a7",
+    "scope": "Executable Unicode JSONL regression; zero-request run intentionally emits failed research states.",
+    "submitted": {
+      "exit_code": 2,
+      "output_exists": false,
+      "envelopes": 0,
+      "organisation_numbers": [],
+      "terminal_states": []
+    },
+    "corrected": {
+      "exit_code": 0,
+      "output_exists": true,
+      "envelopes": 2,
+      "organisation_numbers": [
+        "923609016",
+        "974760673"
+      ],
+      "terminal_states": [
+        "failed",
+        "failed"
+      ],
+      "requests_used": 0,
+      "runtime_sha256": "5379fe29509a5b215e279c7f4344fd2db6bd214fc449df0b6f25ba855b9ffa6e"
+    }
+  },
+  "viewer_export": {
+    "passed": true,
+    "preserved_unicode": true,
+    "escaped_record_separators": true
+  },
+  "changes": [
+    "Physical LF JSONL parsing",
+    "Faithful separator/surrogate escaping",
+    "Legacy JSONL reader compatibility",
+    "Per-input failure checkpoints before setup and preserved coordinator traceback",
+    "Synchronized capture writes for concurrent duplicate inputs"
+  ],
+  "previous_verification": "verification-3-1.json",
+  "official_traceback_available": false,
+  "official_score": false
+}

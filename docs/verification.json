@@ -1,52 +1,110 @@
 {
-  "implementation_version": "3.2.0",
-  "runtime_sha256": "5379fe29509a5b215e279c7f4344fd2db6bd214fc449df0b6f25ba855b9ffa6e",
+  "implementation_version": "3.4.0",
+  "verified_on": "2026-12-01",
+  "runtime_sha256": "91849aa1c5aa963904f23f578bd8b0b7f6b9eac711266301e62ea4eba07835c4",
+  "platform": "Windows",
+  "python": "3.12.10",
   "tests": {
-    "run": 160,
-    "passed": 159,
+    "run": 195,
+    "passed": 194,
     "skipped": 1,
-    "log": "runs/unicode-incident/suite.log"
+    "site_packages_disabled": true
   },
-  "entrypoint_reproduction": {
-    "evaluated_commit_not_confirmed_by_organiser": true,
-    "reproduced_submitted_repository_commit": "d718767af5aa4704aae42ab9c4bdcd30e72e56a7",
-    "scope": "Executable Unicode JSONL regression; zero-request run intentionally emits failed research states.",
-    "submitted": {
-      "exit_code": 2,
-      "output_exists": false,
-      "envelopes": 0,
-      "organisation_numbers": [],
-      "terminal_states": []
+  "smoke": {
+    "scope": "Paired live acquisition on the same 100 public company IDs",
+    "workers": 14,
+    "max_seconds": 300,
+    "request_budget": 2000,
+    "search": "free",
+    "baseline": {
+      "implementation_version": "3.3.0",
+      "runtime_sha256": "c93d237d346900757a2f166b8161489deb98d9f411a68bc6c6f4140adb65533b",
+      "manifest_sha256": "b495d447bc31f1119cc924d4bdff059346b0053ebd88668044586e77c6d66f8c",
+      "input_count": 100,
+      "terminal_states": {
+        "completed": 100
+      },
+      "requests_used": 1337,
+      "wall_clock_seconds": 186.844,
+      "external_company_coverage": {
+        "site_description": 14,
+        "official_website": 15,
+        "company_profile": 10,
+        "dated_activity": 2,
+        "hiring_signal": 1
+      },
+      "third_party_cost_usd": 0.0,
+      "deadline_reached": false
     },
-    "corrected": {
-      "exit_code": 0,
-      "output_exists": true,
-      "envelopes": 2,
-      "organisation_numbers": [
-        "923609016",
-        "974760673"
-      ],
-      "terminal_states": [
-        "failed",
-        "failed"
-      ],
-      "requests_used": 0,
-      "runtime_sha256": "5379fe29509a5b215e279c7f4344fd2db6bd214fc449df0b6f25ba855b9ffa6e"
-    }
+    "release": {
+      "implementation_version": "3.4.0",
+      "runtime_sha256": "91849aa1c5aa963904f23f578bd8b0b7f6b9eac711266301e62ea4eba07835c4",
+      "manifest_sha256": "b495d447bc31f1119cc924d4bdff059346b0053ebd88668044586e77c6d66f8c",
+      "input_count": 100,
+      "terminal_states": {
+        "completed": 100
+      },
+      "requests_used": 1280,
+      "wall_clock_seconds": 169.953,
+      "external_company_coverage": {
+        "official_website": 15,
+        "company_profile": 10,
+        "site_description": 14,
+        "website_email": 3,
+        "website_phone": 1,
+        "public_brand_name": 1,
+        "dated_activity": 2,
+        "hiring_signal": 1
+      },
+      "third_party_cost_usd": 0.0,
+      "deadline_reached": false
+    },
+    "additional_contact_and_brand_facts": 5,
+    "companies_with_added_facts": 3
   },
-  "viewer_export": {
-    "passed": true,
-    "preserved_unicode": true,
-    "escaped_record_separators": true
+  "saved_source_replay": {
+    "run": {
+      "implementation_version": "3.4.0",
+      "runtime_sha256": "91849aa1c5aa963904f23f578bd8b0b7f6b9eac711266301e62ea4eba07835c4",
+      "manifest_sha256": "b495d447bc31f1119cc924d4bdff059346b0053ebd88668044586e77c6d66f8c",
+      "input_count": 100,
+      "terminal_states": {
+        "completed": 100
+      },
+      "requests_used": 1550,
+      "wall_clock_seconds": 37.469,
+      "external_company_coverage": {
+        "website_email": 3,
+        "official_website": 15,
+        "company_profile": 10,
+        "site_description": 14,
+        "public_brand_name": 1,
+        "website_phone": 1,
+        "dated_activity": 2,
+        "hiring_signal": 1
+      },
+      "third_party_cost_usd": 0.0,
+      "deadline_reached": false
+    },
+    "audit": {
+      "passed": true,
+      "envelopes": 100,
+      "unique_companies": 100,
+      "terminal_states": {
+        "completed": 100
+      },
+      "available_claims": 4672,
+      "evidence_records": 4464,
+      "unique_source_captures": 687,
+      "cited_summary_sentences": 1160,
+      "company_error_records": 0,
+      "all_source_captures_checked": 983,
+      "rejected_capture_files": 0,
+      "output_aliases_identical": true,
+      "failures": [],
+      "scope": "Structural integrity, captured-byte hashes and span/reference validity. Not a factual accuracy or official-score audit."
+    },
+    "unavailable_new_urls": 12
   },
-  "changes": [
-    "Physical LF JSONL parsing",
-    "Faithful separator/surrogate escaping",
-    "Legacy JSONL reader compatibility",
-    "Per-input failure checkpoints before setup and preserved coordinator traceback",
-    "Synchronized capture writes for concurrent duplicate inputs"
-  ],
-  "previous_verification": "verification-3-1.json",
-  "official_traceback_available": false,
-  "official_score": false
+  "previous_verification": "verification-3-3.json"
 }

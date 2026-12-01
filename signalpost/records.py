@@ -210,9 +210,10 @@ def validate(envelope, sources=None):
 
 def claim_key(claim):
     field=claim['field'];value=claim.get('value');period=claim.get('reporting_period','')
-    if field in {'leader','workplace','company_profile','dated_activity','hiring_signal','careers_listing','former_name','site_location'}:
+    if field in {'leader','workplace','company_profile','dated_activity','hiring_signal','careers_listing','former_name','site_location','group_relationship'}:
         if isinstance(value,dict):
             if field=='leader':ident=[value.get('name'),value.get('role_code') or value.get('role')]
+            elif field=='group_relationship':ident=[value.get('organisation_number'),value.get('relationship')]
             elif field in {'workplace','site_location'}:ident=value.get('organisation_number') or value.get('address') or value
             elif field=='dated_activity' and value.get('publisher_type')=='official_registry':ident=[value.get('url'),value.get('date'),value.get('event_type'),value.get('title')]
             else:ident=value.get('url') or value
@@ -313,6 +314,13 @@ def refresh(env, directory, captures=None):
     stale_fields=set()
     for ck,prior in old_claims.items():
         if ck in current_by_key:continue
+        closure=next((item for item in env.get('job_closures',[]) if item['claim_key']==ck),None)
+        if prior['field']=='hiring_signal' and closure:
+            imported=import_evidence(prior['evidence_ids'])
+            changes.append({'field':'hiring_signal','claim_key':ck,'type':'closed_job','materiality':'material',
+                            'previous_value':prior['value'],'value':None,'previous_evidence_ids':prior['evidence_ids'] if imported else [],
+                            'evidence_ids':closure['evidence_ids'],'reason':closure['reason']})
+            continue
         if prior['field'] in {'official_website','company_profile','site_description','dated_activity','hiring_signal','careers_listing','site_location'} and any(
             host_of(old_evidence.get(eid,{}).get('source_url','')) in invalid_site_hosts for eid in prior['evidence_ids']):
             # Withdraw invalid assertions without repeating their rejected URL
@@ -324,7 +332,8 @@ def refresh(env, directory, captures=None):
         # A newly filed year supersedes the latest marker, but old financial years stay.
         if prior['field']=='annual_accounts_latest' and any(c['field']=='annual_accounts_latest' for c in current):continue
         # Different singleton value supersedes the old one. Lists require explicit closure proof.
-        singleton=prior['field'] not in {'leader','workplace','company_profile','dated_activity','hiring_signal','careers_listing','former_name','site_location','revenue','operating_result','annual_result','equity','total_assets','total_debt','result_before_tax','annual_accounts_history','annual_report_pdf'}
+        from .registry import METRICS
+        singleton=prior['field'] not in {'leader','workplace','company_profile','dated_activity','hiring_signal','careers_listing','former_name','site_location','group_relationship','annual_accounts_history','annual_report_pdf'}|set(METRICS)
         if singleton and any(c['field']==prior['field'] for c in current):continue
         why='Prior fact was not re-observed; removal is unproven'
         env.setdefault('refresh_unknowns',[]).append({'field':prior['field'],'reporting_period':prior.get('reporting_period'),'reason':why})

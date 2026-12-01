@@ -49,4 +49,27 @@ When the default candidate map is enabled, this independently acquired index pre
 
 ## Linked public job boards
 
-The verified website must link to the provider board before its public job listing endpoint is used. Provider and tenant paths are matched against that chain; each published advertisement cites its raw JSON item and the captured linking pages. No API credentials or third-party source modules are bundled. Greenhouse's [public Job Board API](https://docs.greenhouse.io/job-board.html) and Lever's [public Postings API](https://github.com/lever/postings-api) document these endpoints. Advertisements without supported employer/date/status evidence remain explicitly labelled as observations. Board modification times are not publication dates. Publisher rights remain with the original sources.
+The verified website must link to the provider board before its public job listing endpoint is used. A fresh exact-employer NAV ad provides another captured route, with an additional exact named-employer requirement for the resulting feed ads. Provider and tenant paths are matched against the chain; each published advertisement cites its raw source item and captured linking pages. No API credentials or third-party source modules are bundled. Advertisements without sufficient employer/status evidence remain explicitly labelled as observations; missing publication dates remain unknown. Modification and creation times are not publication dates. Publisher rights remain with the original sources.
+
+Public provider interfaces used by the original adapters:
+
+- [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html), including its EU board/API hosts.
+- [Lever Postings API](https://github.com/lever/postings-api), including its EU hosts.
+- Teamtailor tenant `jobs.json`, with the public JSON Feed extension and `_jobposting` fields captured verbatim.
+- [Ashby public job posting API](https://developers.ashbyhq.com/docs/public-job-posting-api). Only listed jobs with matching tenant URLs are admitted.
+- [Personio public XML integration](https://support.personio.de/hc/en-us/articles/207576365-Integrate-jobs-from-Personio-into-your-website-via-XML). The adapter reads public position records; `createdAt` is not a publication date.
+- [Recruitee public offers endpoint](https://docs.recruitee.com/reference/offers).
+- [Workable public job widget](https://help.workable.com/hc/en-us/articles/115012801727-How-to-embed-jobs-on-your-website-job-widget).
+- [Homerun website integration](https://help.homerun.co/en/articles/4635493-integrating-homerun-in-your-website-and-workflow). Supported embedded public arrays are read from the captured careers page; no authenticated API is used.
+
+These are public wire-format integrations, not bundled provider software or a grant of rights over job text. No participant code, candidate table or fitted model is incorporated. Individual ad checks read public permitted pages and retain the exact evidence for employer identity, closure and expiry decisions.
+
+## Public brand and company contact channels
+
+The verified site can supply a public trading brand and general email or phone. Organisation markup must tie the value to the registered entity. Linked contact details require a general mailbox or switchboard and a local block with the exact organisation number. Contact-page and cached ownership proof stays within the verified site or branch. Each published fact cites the captured source.
+
+## Shared public board and additional registry fields
+
+[Jobbnorge public API](https://publicapi.jobbnorge.no/swagger/index.html) supplies one shared listing response per run when shared vacancy acquisition is enabled. The adapter requires an exact legal/subunit employer name plus registered municipality or postcode. Its explicit department-as-employer flag is respected; a department is not silently assigned to its parent. Matching ads cite the exact JSON item. An unavailable or unrecognised response yields no board claims. Publisher rights remain with Jobbnorge and the employers; no cached job dataset is redistributed.
+
+Registered group relationships use the [Brønnøysundregistrene group structure interface](https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html). The returned tree must contain the requested legal entity. The additional financial fields use the [Regnskapsregisteret schema](https://data.brreg.no/regnskapsregisteret/regnskap/v3/api-docs). Existing registry attribution and NLOD 2.0 notices apply; group membership never transfers jobs, websites or social-account ownership automatically.

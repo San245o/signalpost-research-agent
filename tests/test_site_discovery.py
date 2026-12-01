@@ -17,6 +17,121 @@ from .helpers import ORG,RECORD,response
 
 
 class SiteDiscovery(unittest.TestCase):
+    def discover(self,record,pages,*,candidate_cap=2,page_cap=0):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        profile=Profile(ORG,'fixture',Path(folder.name))
+        seen=[]
+        def transport(url,headers):
+            seen.append(url)
+            return response(url,pages[url]) if url in pages else response(url,'',404)
+        collect_site(profile,Client(Budget(25,10),ORG,transport=transport),record,
+                     candidate_cap=candidate_cap,page_cap=page_cap)
+        validate(profile.finish(),profile.captures)
+        return profile,seen
+
+    def test_two_same_host_pages_get_separate_identity_checks(self):
+        wrong='https://group.no/branches/bergen'
+        right='https://group.no/branches/oslo'
+        contact=right+'/contact'
+        record={**RECORD,'_website_seeds':[wrong,right]}
+        profile,seen=self.discover(record,{
+            wrong:'<footer>Other AS Organisation number: 974 760 673</footer>',
+            right:'<a href="/branches/oslo/contact">Contact</a>',
+            contact:f'<footer>Fjord Test AS Organisation number: {ORG}</footer>',
+        })
+        self.assertIn(wrong,seen)
+        site=next(c for c in profile.data['claims'] if c['field']=='official_website')
+        self.assertEqual(site['value'],right)
+        self.assertEqual(profile.data['website_identity']['source_url'],contact)
+
+    def test_sibling_and_group_contact_cannot_prove_branch_ownership(self):
+        branch='https://group.no/branches/bergen'
+        other='https://group.no/branches/oslo/contact'
+        contact='https://group.no/contact'
+        profile,seen=self.discover({
+            **RECORD,'_website_seeds':[branch],'_website_proof_pages':[other,contact],
+        },{
+            branch:f'<h1>Bergen office</h1><a href="{other}">Contact</a><a href="{contact}">Legal</a>',
+            other:f'<footer>Fjord Test AS Org.nr {ORG}</footer>',
+            contact:f'<footer>Fjord Test AS Org.nr {ORG}</footer>',
+        },candidate_cap=1)
+        site=next(c for c in profile.data['claims'] if c['field']=='official_website')
+        self.assertEqual(site['availability'],'ambiguous')
+        self.assertNotIn(other,seen)
+        self.assertNotIn(contact,seen)
+
+    def test_root_does_not_borrow_ownership_from_a_branch_contact(self):
+        root='https://group.no/'
+        contact=root+'branches/oslo/contact'
+        profile,seen=self.discover({**RECORD,'_website_seeds':[root],'_website_proof_pages':[contact]},{
+            root:f'<h1>Group Directory</h1><a href="{contact}">Oslo Contact</a>',
+            contact:f'<footer>Fjord Test AS Org.nr {ORG}</footer>',
+        },candidate_cap=1)
+        site=next(c for c in profile.data['claims'] if c['field']=='official_website')
+        self.assertEqual(site['availability'],'ambiguous')
+        self.assertNotIn(contact,seen)
+
+    def test_observed_owner_lead_precedes_speculative_email_domain_but_requires_live_proof(self):
+        observed='https://real-brand.no/'
+        email='https://mail-company.no/'
+        record={**RECORD,'epostadresse':'post@mail-company.no','_website_seeds':[observed],
+                '_public_hints':{'provenance':{observed:[{'rule':'exact_owner_org_number'}]}}}
+        for org in (ORG,'974760673'):
+            profile,seen=self.discover(record,{observed:f'<footer>Org.nr {org}</footer>'},candidate_cap=1)
+            site=next(c for c in profile.data['claims'] if c['field']=='official_website')
+            self.assertEqual(site['availability'],'available' if org==ORG else 'ambiguous')
+            self.assertIn(observed,seen)
+            self.assertNotIn(email,seen)
+
+    def test_linked_legal_page_is_visited_under_small_cap_and_foreign_owner_is_withheld(self):
+        home='https://fjordtest.no/'
+        link='<a href="https://www.facebook.com/fjordtest">Facebook</a>'
+        legal=home+'nb/personvern'
+        for org in (ORG,'974760673'):
+            profile,seen=self.discover({**RECORD,'hjemmeside':home},{
+                home:f'<footer>Fjord Test AS Org.nr {ORG}</footer><a href="/news">News</a><a href="{legal}">Personvern</a>',
+                legal:f'<footer>Org.nr {org}{link}</footer>',
+            },candidate_cap=1,page_cap=1)
+            claims=[c for c in profile.data['claims'] if c['field']=='company_profile' and c['availability']=='available']
+            self.assertEqual(bool(claims),org==ORG)
+            if claims:
+                self.assertTrue(any(e['source_url']==legal for e in profile.data['evidence'] if e['id'] in claims[0]['evidence_ids']))
+            self.assertIn(legal,seen)
+            self.assertNotIn(home+'news',seen)
+
+    def test_candidate_capture_failure_leaves_other_candidates_usable(self):
+        damaged='https://first-owner.no/'
+        intact='https://second-owner.no/'
+        body=f'<footer>Org.nr {ORG}</footer>'
+        from signalpost.cache import write_bytes
+        def flaky_write(path,data):
+            if data==body.encode():
+                raise PermissionError('capture directory unavailable')
+            write_bytes(path,data)
+        with patch('signalpost.cache.write_bytes',side_effect=flaky_write):
+            profile,_=self.discover({**RECORD,'_website_seeds':[damaged,intact]},{
+                damaged:body,
+                intact:f'<footer>Fjord Test AS Org.nr {ORG}</footer>',
+            })
+        site=next(c for c in profile.data['claims'] if c['field']=='official_website')
+        self.assertEqual(site['value'],intact)
+        first=profile.data['website_discovery'][0]
+        self.assertEqual(first['outcome'],'failed')
+        self.assertIn('source capture failed',first['reason'])
+
+    def test_interior_page_can_link_to_legal_page_inside_verified_root_scope(self):
+        home='https://fjordtest.no/'
+        contact=home+'contact'
+        profile,seen=self.discover({**RECORD,'hjemmeside':home},{
+            home:f'<footer>Fjord Test AS Org.nr {ORG}</footer><a href="/news">News</a>',
+            home+'news':'<a href="/contact">Contact</a>',
+            contact:'<a href="https://www.facebook.com/fjordtest">Facebook</a>',
+        },candidate_cap=1,page_cap=2)
+        self.assertIn(contact,seen)
+        self.assertTrue(any(c['field']=='company_profile' and c['availability']=='available'
+                            for c in profile.data['claims']))
+
     def test_domain_plan_prioritises_brand_phrase_and_norwegian_spellings(self):
         urls=name_urls('VAKTMESTER SØR ANLEGG AS')
         self.assertLess(urls.index('https://vaktmestersor.no/'),urls.index('https://vaktmester.no/'))

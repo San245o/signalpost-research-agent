@@ -22,6 +22,8 @@ def nav_url(value):
 
 class NavIndex:
     def __init__(self,state_path=None):
+        from .jobbnorge import JobbnorgeIndex
+        self.jobbnorge=JobbnorgeIndex()
         self.token = None
         self.active = {}
         self.lock = threading.Lock()
@@ -102,10 +104,13 @@ class NavIndex:
         except (ValueError, OSError, TypeError, AttributeError):
             self.error = "NAV feed unavailable or invalid"
         finally:
+            if client.budget.remaining()>0 and client.budget.clock()<client.deadline:
+                self.jobbnorge.build(client)
             self.finished.set()
 
     def add_jobs(self, profile, record, client, max_details=3):
         homepages = []
+        self.jobbnorge.add_jobs(profile,record)
         if not self.token:
             return homepages
         wanted = " ".join(company_words(record.get("navn")))
@@ -150,6 +155,19 @@ class NavIndex:
                 status=data.get('status',content.get('status'))
                 if employer_org not in employers or status != "ACTIVE":
                     continue
+                # A fresh exact-employer NAV ad supplies an independent route
+                # to a public ATS list even when no company website is found.
+                from .job_boards import endpoint
+                for link_key in ('applicationUrl','sourceurl'):
+                    board=endpoint(content.get(link_key) or '')
+                    if not board:continue
+                    seen_boards=getattr(profile,'_nav_ats_read',set())
+                    if board in seen_boards:continue
+                    seen_boards.add(board);profile._nav_ats_read=seen_boards
+                    listing=client.get(board,retries=0)
+                    if listing.status==200:
+                        from .ats import collect_feed
+                        collect_feed(profile,listing,record,'',provenance=[(response,spans[()])])
                 if employer_org == profile.org and isinstance(employer.get('homepage'),str):
                     from .net import clean_url
                     homepage = clean_url(employer['homepage'])
@@ -180,4 +198,5 @@ class NavIndex:
         with self.lock:
             return {"pages": self.pages, "active_leads": len(self.active), "complete_recent_window": self.complete,
                     'retained_complete_index':self.retained_complete_index,'persistent':bool(self.state_path),
+                    'jobbnorge':self.jobbnorge.report(),
                     "error": self.error, "scope": "Recent changes only; this is not a full historical vacancy inventory"}

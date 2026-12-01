@@ -1,0 +1,129 @@
+{
+  "implementation_version": "3.3.0",
+  "verified_on": "2026-11-29",
+  "platform": "Windows",
+  "python": "3.12.10",
+  "runtime_sha256": "c93d237d346900757a2f166b8161489deb98d9f411a68bc6c6f4140adb65533b",
+  "tests": {
+    "run": 184,
+    "passed": 183,
+    "skipped": 1,
+    "site_packages_disabled": true,
+    "command": "python -S -m unittest discover -s tests -t . -q",
+    "log": "research/upgrade-3.3/tests.log"
+  },
+  "synthetic_integration": {
+    "passed": true,
+    "runs": [
+      {
+        "audit": {
+          "all_source_captures_checked": 16,
+          "available_claims": 42,
+          "cited_summary_sentences": 34,
+          "company_error_records": 0,
+          "envelopes": 3,
+          "evidence_records": 42,
+          "failures": [],
+          "output_aliases_identical": true,
+          "passed": true,
+          "rejected_capture_files": 0,
+          "scope": "Structural integrity, captured-byte hashes and span/reference validity. Not a factual accuracy or official-score audit.",
+          "terminal_states": {
+            "completed": 3
+          },
+          "unique_companies": 2,
+          "unique_source_captures": 11
+        },
+        "requests": 33,
+        "stage": "initial",
+        "states": {
+          "completed": 3
+        }
+      },
+      {
+        "audit": {
+          "all_source_captures_checked": 16,
+          "available_claims": 42,
+          "cited_summary_sentences": 33,
+          "company_error_records": 0,
+          "envelopes": 3,
+          "evidence_records": 42,
+          "failures": [],
+          "output_aliases_identical": true,
+          "passed": true,
+          "rejected_capture_files": 0,
+          "scope": "Structural integrity, captured-byte hashes and span/reference validity. Not a factual accuracy or official-score audit.",
+          "terminal_states": {
+            "completed": 3
+          },
+          "unique_companies": 2,
+          "unique_source_captures": 11
+        },
+        "requests": 33,
+        "stage": "repeat",
+        "states": {
+          "completed": 3
+        }
+      },
+      {
+        "audit": {
+          "all_source_captures_checked": 16,
+          "available_claims": 40,
+          "cited_summary_sentences": 29,
+          "company_error_records": 0,
+          "envelopes": 3,
+          "evidence_records": 42,
+          "failures": [],
+          "output_aliases_identical": true,
+          "passed": true,
+          "rejected_capture_files": 0,
+          "scope": "Structural integrity, captured-byte hashes and span/reference validity. Not a factual accuracy or official-score audit.",
+          "terminal_states": {
+            "completed": 3
+          },
+          "unique_companies": 2,
+          "unique_source_captures": 12
+        },
+        "requests": 33,
+        "stage": "closed",
+        "states": {
+          "completed": 3
+        }
+      }
+    ],
+    "scope": "Offline synthetic fixtures; no coverage or accuracy estimate"
+  },
+  "browser": {
+    "passed": true,
+    "company_count": 3,
+    "lazy_profiles": true,
+    "checks": [
+      "load index and one profile",
+      "select and compare two",
+      "financial period selector",
+      "six research topic tabs",
+      "keyboard tab navigation",
+      "sort companies by revenue",
+      "open evidence and exact span",
+      "keyboard close dialog",
+      "search by org including duplicate inputs",
+      "export selected full JSONL",
+      "ask from cited claims",
+      "run-wide financial screening and evidence",
+      "research view reload",
+      "refresh changes and evidence",
+      "company deep link",
+      "desktop 1440px",
+      "all tabs mobile 390px no horizontal overflow",
+      "dark mode"
+    ],
+    "browser_errors": []
+  },
+  "independent_observed_seed_companies": 10,
+  "bundled_cache_data_expanded": false,
+  "new_live_coverage_benchmark": false,
+  "cross_platform_ci_rerun": false,
+  "official_score": false,
+  "official_traceback_available": false,
+  "previous_verification": "verification-3-2.json"
+}

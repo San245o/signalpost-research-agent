@@ -50,7 +50,8 @@ def build(args):
         url=clean_url(value)
         if url and not directory_url(url) and host_of(url) not in seen:
             p=urlsplit(url);seen.add(host_of(url));urls.append(urlunsplit((p.scheme,p.netloc,'/','','')))
-    rng=random.Random(args.seed);rng.shuffle(urls);urls=urls[:args.limit]
+    rng=random.Random(args.seed);rng.shuffle(urls)
+    if args.limit:urls=urls[:args.limit]
     previous=[];journal=state/'observations.jsonl'
     if journal.exists():previous=[json.loads(line) for line in journal.read_text(encoding='utf-8').split('\n') if line.strip()]
     completed={item['requested_url'] for item in previous};todo=queue.Queue();done=queue.Queue()
@@ -68,10 +69,11 @@ def build(args):
                 if result.status==200:
                     page=Page(result);item['owners']=owners(page,universe)
                     if not item['owners'] and not stated_numbers(page.root.text()) and not PARKED.search(page.root.text()):
-                        contacts=[u for u,n in page.links() if host_of(u)==host_of(result.url) and any(t in (u+' '+n.text()).lower() for t in ['kontakt','contact','personvern','privacy','om-oss','about'])]
-                        if contacts:
-                            contact=client.get(contacts[0],retries=0)
+                        from signalpost.site_discovery import legal_pages
+                        for contact_url in legal_pages(page)[:3]:
+                            contact=client.get(contact_url,retries=0)
                             if contact.status==200 and host_of(contact.url)==host_of(result.url):item['owners']=owners(Page(contact),universe)
+                            if item['owners']:break
             except Exception as exc:item['error']=type(exc).__name__
             done.put(item)
     for index in range(min(args.workers,expected)):
@@ -81,7 +83,8 @@ def build(args):
         while received<expected and budget.remaining()>0:
             try:item=done.get(timeout=.2)
             except queue.Empty:continue
-            previous.append(item);stream.write(json.dumps(item,ensure_ascii=False)+'\n');stream.flush();received+=1
+            from signalpost.records import canonical
+            previous.append(item);stream.write(canonical(item)+'\n');stream.flush();received+=1
     stop.set();budget.stopped.set()
     grouped={}
     for item in previous:
@@ -95,7 +98,8 @@ def build(args):
         rows.append({'organisation_number':org,'urls':leads,
                      'verification_pages':list(dict.fromkeys(mapping[u]['source_record'] for u in leads)),
                      'provenance':{u:[{k:v for k,v in mapping[u].items() if k not in {'organisation_number','url'}}] for u in leads}})
-    body=''.join(json.dumps(row,ensure_ascii=False,separators=(',',':'))+'\n' for row in rows).encode()
+    from signalpost.records import canonical
+    body=''.join(canonical(row)+'\n' for row in rows).encode()
     archive=gzip.compress(body,mtime=0);output=Path(args.out);output.parent.mkdir(parents=True,exist_ok=True);output.write_bytes(archive)
     manifest={'schema_version':2,'generated_at':utcnow(),'archive_sha256':hashlib.sha256(archive).hexdigest(),
               'companies':len(rows),'website_urls':sum(len(row['urls']) for row in rows),'candidate_only':True,
@@ -112,8 +116,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--domains',required=True);parser.add_argument('--universe',required=True)
     parser.add_argument('--state',required=True);parser.add_argument('--out',required=True)
-    parser.add_argument('--limit',type=int,default=500);parser.add_argument('--requests',type=int,default=1500)
+    parser.add_argument('--limit',type=int,default=500,help='Hosts to select; 0 selects the complete supplied list');parser.add_argument('--requests',type=int,default=1500)
     parser.add_argument('--seconds',type=float,default=300);parser.add_argument('--workers',type=int,default=8);parser.add_argument('--seed',type=int,default=20261114)
     args=parser.parse_args()
-    if min(args.limit,args.requests,args.seconds,args.workers)<=0 or args.workers>16:parser.error('Positive limits and 1..16 workers required')
+    if args.limit<0 or min(args.requests,args.seconds,args.workers)<=0 or args.workers>16:parser.error('Nonnegative host limit, positive budgets and 1..16 workers required')
     print(json.dumps(build(args),indent=2))

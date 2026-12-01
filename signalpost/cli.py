@@ -7,7 +7,7 @@ from .inputs import load_manifest, load_snapshot
 from .net import utcnow
 from .records import atomic_write
 from .runner import run_batch
-from .viewer import render
+from .viewer import write_site
 from .seeds import DEFAULT as DEFAULT_SEEDS
 
 
@@ -86,7 +86,7 @@ def main(argv=None):
         if requested.suffix.lower() == ".jsonl" and requested != directory / "submission.jsonl":
             atomic_write(requested, (directory / "submission.jsonl").read_text(encoding="utf-8"))
         try:
-            atomic_write(directory / "index.html", render(envelopes, report))
+            write_site(directory,envelopes,report)
         except Exception as exc:
             print(f"Results are saved; viewer generation failed: {type(exc).__name__}", file=sys.stderr)
         print(json.dumps({"input_count": len(items), "envelope_count": len(envelopes), "requests_used": report["requests_used"],

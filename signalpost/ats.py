@@ -20,16 +20,25 @@ def feed_links(page):
     marker=re.search(r'<(?:script|link|img|meta)\b[^>]*(?:teamtailor-cdn\.com|teamtailor-production|static\.teamtailor\.com)[^>]*>',page.raw,re.I)
     if marker or host_of(page.response.url).endswith('.teamtailor.com'):
         p=urlsplit(page.response.url);url=f'{p.scheme}://{p.netloc}/jobs.json'
-        if url not in seen:yield url,marker.group() if marker else page.raw[:min(1000,len(page.raw))]
+        if url not in seen:
+            seen.add(url);yield url,marker.group() if marker else page.raw[:min(1000,len(page.raw))]
     p=urlsplit(page.response.url);host=host_of(page.response.url);parts=p.path.strip('/').split('/')
     tenant=parts[0] if parts else ''
-    if page.raw and host in {'boards.greenhouse.io','job-boards.greenhouse.io'}:
+    if page.raw and host in {'boards.greenhouse.io','job-boards.greenhouse.io','job-boards.eu.greenhouse.io','boards.eu.greenhouse.io'}:
         tenant=(parse_qs(p.query).get('for') or [tenant])[0]
         if re.fullmatch(r'[A-Za-z0-9_-]{1,80}',tenant):
-            yield 'https://boards-api.greenhouse.io/v1/boards/'+tenant+'/jobs',page.raw[:min(1500,len(page.raw))]
+            api='boards-api.eu.greenhouse.io' if '.eu.' in host else 'boards-api.greenhouse.io'
+            yield 'https://'+api+'/v1/boards/'+tenant+'/jobs',page.raw[:min(1500,len(page.raw))]
     if page.raw and host in {'jobs.lever.co','jobs.eu.lever.co'} and re.fullmatch(r'[A-Za-z0-9_-]{1,80}',tenant):
         api='api.eu.lever.co' if host=='jobs.eu.lever.co' else 'api.lever.co'
         yield 'https://'+api+'/v0/postings/'+tenant+'?mode=json',page.raw[:min(1500,len(page.raw))]
+    from .job_boards import endpoint
+    for url,span in [(page.response.url,page.raw), *[(u,page.span(n)) for u,n in page.links()],
+                     *[(urljoin(page.response.url,n.attrs.get('src','')),page.span(n)) for n in page.root.all({'iframe','script'}) if n.attrs.get('src')]]:
+        feed=endpoint(url)
+        if feed and feed not in seen:
+            seen.add(feed)
+            yield feed,span
 
 
 def issuer_matches(name,record):
@@ -41,10 +50,13 @@ def issuer_matches(name,record):
 
 def collect_feed(profile,response,record,home,*,provenance=()):
     if response.status!=200 or not provenance:return 0
+    from .job_boards import collect
+    extra=collect(profile,response,record,provenance)
+    if extra is not None:return extra
     try:data,spans=json_document(response)
     except (ValueError,TypeError,IndexError):return 0
     provider_host=host_of(response.url)
-    if provider_host in {'boards-api.greenhouse.io','api.lever.co','api.eu.lever.co'}:
+    if provider_host in {'boards-api.greenhouse.io','boards-api.eu.greenhouse.io','api.lever.co','api.eu.lever.co'}:
         return collect_board(profile,response,data,spans,record,provenance)
     if not isinstance(data,dict) or not isinstance(data.get('items'),list) or data.get('expired') is True:return 0
     if not str(data.get('version','')).startswith('https://jsonfeed.org/version/'):return 0
@@ -97,9 +109,10 @@ def collect_feed(profile,response,record,home,*,provenance=()):
 
 def collect_board(profile,response,data,spans,record,provenance):
     """Public linked-board listings have no invented posting or expiry date."""
+    if provenance and all(host_of(source.url)=='pam-stilling-feed.nav.no' for source,_ in provenance):return 0
     host=host_of(response.url);count=0
-    if host=='boards-api.greenhouse.io':
-        rows=data.get('jobs') if isinstance(data,dict) else None;prefix=('jobs',);title_key='title';url_key='absolute_url';allowed={'boards.greenhouse.io','job-boards.greenhouse.io'}
+    if host in {'boards-api.greenhouse.io','boards-api.eu.greenhouse.io'}:
+        rows=data.get('jobs') if isinstance(data,dict) else None;prefix=('jobs',);title_key='title';url_key='absolute_url';allowed={'boards.eu.greenhouse.io','job-boards.eu.greenhouse.io'} if '.eu.' in host else {'boards.greenhouse.io','job-boards.greenhouse.io'}
         path=re.fullmatch(r'/v1/boards/([A-Za-z0-9_-]+)/jobs',urlsplit(response.url).path)
     else:
         rows=data;prefix=();title_key='text';url_key='hostedUrl';allowed={'jobs.lever.co','jobs.eu.lever.co'}
@@ -109,10 +122,12 @@ def collect_board(profile,response,data,spans,record,provenance):
     def linked_tenant(source):
         p=urlsplit(source.url)
         return (parse_qs(p.query).get('for') or [p.path.strip('/').split('/')[0]])[0]
-    if not any(host_of(source.url) in allowed and linked_tenant(source)==tenant and span for source,span in provenance):return 0
+    from .job_boards import endpoint
+    if not any(span and ((host_of(source.url) in allowed and linked_tenant(source)==tenant) or
+               any(endpoint(u)==response.url for u in re.findall(r'https?://[^\s<>"\']+',span))) for source,span in provenance):return 0
     for index,item in enumerate(rows[:30]):
         if not isinstance(item,dict):continue
-        if host=='boards-api.greenhouse.io' and 'internal_job_id' in item and item['internal_job_id'] is None:continue
+        if 'greenhouse.io' in host and 'internal_job_id' in item and item['internal_job_id'] is None:continue
         title=item.get(title_key);url=clean_url(item.get(url_key));p=urlsplit(url)
         if not isinstance(title,str) or not 6<=len(title)<=180 or BAD.search(title):continue
         if host_of(url) not in allowed or p.path.strip('/').split('/')[0]!=tenant:continue

@@ -146,6 +146,8 @@ def ownership(page, record):
     # Many Norwegian sites print the legal identifier in an ordinary contact
     # paragraph, not a semantic <footer>. Require an own-name context as well.
     all_ids=stated_numbers(visible)
+    if all_ids-{org}:
+        return None
     owner_name=name_claim(page,record)
     if owner_name and all_ids=={org}:
         small=[node for node in page.root.all({'p','small','address','li','span'})
@@ -173,7 +175,8 @@ def ownership(page, record):
         digits = {re.sub(r"\D", "", m.group()) for m in re.finditer(r"(?<!\d)\d{3}[ .]?\d{3}[ .]?\d{3}(?!\d)", ident)}
         if org in digits:
             own_url = item.get("url") or item.get("@id")
-            if not own_url or not same_site(page.response.url, str(own_url)):
+            from .site_discovery import page_in_scope
+            if not own_url or not page_in_scope(str(own_url),page.response.url):
                 continue
             if digits!={org} or re.search(r'customer|client|partner|supplier|review|author',str(item.get('@id') or ''),re.I):continue
             return {"method": "structured_owner_exact_org_number", "span": span, "confidence": 1.0}
@@ -201,7 +204,7 @@ def valid_org(number):
 
 
 def stated_numbers(text):
-    pattern = r"\borg(?:anisasjons)?\.?\s*-?\s*(?:nr|nummer|no)?\.?\s*:?\s*(?:NO\s*)?(\d{3})[\s.\u00a0]?(\d{3})[\s.\u00a0]?(\d{3})(?!\d)"
+    pattern = r"\borg(?:anisasjons|ani[sz]ation)?\.?\s*-?\s*(?:nr|nummer|number|no)?\.?\s*:?\s*(?:NO\s*)?(\d{3})[\s.\u00a0]?(\d{3})[\s.\u00a0]?(\d{3})(?!\d)"
     numbers={''.join(m.groups()) for m in re.finditer(pattern, text, re.I) if valid_org(''.join(m.groups()))}
     vat=r'\bNO\s*(\d{3})[\s.]?(\d{3})[\s.]?(\d{3})\s*MVA\b'
     numbers|={''.join(m.groups()) for m in re.finditer(vat,text,re.I) if valid_org(''.join(m.groups()))}
@@ -318,7 +321,11 @@ def verify_site(page, record, method, client, requested):
     if (record.get('_shared_contacts') or {}).get('website_hosts',{}).get(host_of(page.response.url),0)>=5:
         return None  # Shared registry domains need the exact-org proof above.
     name_span = name_claim(page, record)
-    bridge=record.get('_live_identity_bridges',{}).get(host_of(page.response.url))
+    from .site_discovery import page_in_scope
+    bridge=next((proof for site,proof in record.get('_live_website_proofs',{}).items()
+                 if page_in_scope(page.response.url,site)),None)
+    if not bridge and not urlsplit(page.response.url).path.strip('/'):
+        bridge=record.get('_live_identity_bridges',{}).get(host_of(page.response.url))
     if bridge:
         address=record.get('forretningsadresse') or {}
         street=' '.join(str(v) for v in address.get('adresse',[]))
@@ -481,6 +488,14 @@ def candidates(record):
     website = clean_url(record.get("hjemmeside"))
     if website:
         result.append((website, "registered"))
+    result.extend((u,'public_seed') for u in record.get('_live_website_proofs',{}))
+    provenance=(record.get('_public_hints') or {}).get('provenance',{})
+    for value in record.get('_website_seeds',[]):
+        url=clean_url(value)
+        if url and any(item.get('rule') in {
+            'exact_owner_org_number','labelled_legal_identifier_and_owner_name','structured_owner_exact_org_number'
+        } for item in provenance.get(url,[])):
+            result.append((url,'public_seed'))
     result.extend((clean_url(u),'nav_employer') for u in record.get('_nav_homepages',[]) if clean_url(u))
     result.extend((clean_url(u),'subunit_lead_requires_owner_proof') for u in record.get('_subunit_website_leads',[]) if clean_url(u))
     name = str(record.get("navn") or "")
@@ -495,16 +510,15 @@ def candidates(record):
         names = [(name,'name_domain_lead')] + [(old,'former_name_domain_lead:'+old) for old in former_names(record)]
         names.extend((n,'operating_name_domain_lead') for n in record.get('_operating_names',[]) if isinstance(n,str) and company_words(n)!=company_words(name))
         for source_name, method in names:
-            result.extend((url,method) for url in name_urls(source_name))
+            result.extend((url,method) for url in name_urls(source_name,initials=isinstance(record.get('antallAnsatte'),int) and record['antallAnsatte']>=10))
     # NAV and registered-email leads precede optional cached leads; retain the
     # map before speculative name guesses so useful unrelated brands survive.
     position=next((i for i,(_,m) in enumerate(result) if m not in {'registered','nav_employer','email_domain_lead','subunit_lead_requires_owner_proof'}),len(result))
     result[position:position]=[(clean_url(u),'public_seed') for u in record.get('_website_seeds',[]) if clean_url(u)]
     seen = set()
     for url, method in result:
-        key=host_of(url)
-        if key not in seen and not directory_url(url):
-            seen.add(key)
+        if url not in seen and not directory_url(url):
+            seen.add(url)
             yield url, method
 
 
@@ -653,6 +667,8 @@ def canonical_social(url):
 
 
 def collect_site(profile, client, record, *, candidate_cap=3, page_cap=8, search=None):
+    from .site_discovery import fetch_candidate, legal_pages, page_in_scope, legal_page_in_scope
+    from .cache import capture_lock, write_bytes
     failures = []
     home, proof, proof_page = None, None, None
     tried = set()
@@ -669,20 +685,17 @@ def collect_site(profile, client, record, *, candidate_cap=3, page_cap=8, search
         if search:
             yield from search.website_candidates(record, client)
     for url, method in leads():
-        if host_of(url) in tried:
+        if url in tried:
             continue
-        tried.add(host_of(url))
+        tried.add(url)
         proof_record = record
         if method.startswith(('former_name_domain_lead:','former_name_search:')):
             proof_record = {**record,'navn':method.split(':',1)[1]}
             if namesake(proof_record,client):
                 diagnostics.append({'url':url,'origin':'former_name','outcome':'withheld','reason':'Former name is held by another entity or could not be checked'})
                 continue
-        before = client.budget.used
-        from .site_discovery import fetch_candidate
         response,fetches=fetch_candidate(client,url)
-        if client.budget.used > before:
-            http_candidates += 1
+        http_candidates += 1
         for attempted,failed in fetches[:-1]:
             diagnostics.append({'url':attempted,'origin':method,'final_url':failed.url,'http_status':failed.status,
                                 'outcome':failed.state,'reason':failed.error,'recovery':'alternate_https_hostname'})
@@ -695,36 +708,49 @@ def collect_site(profile, client, record, *, candidate_cap=3, page_cap=8, search
         if response.status != 200:
             failures.append(response.state)
             continue
-        import threading
-        profile.captures.mkdir(parents=True,exist_ok=True)
         capture = profile.captures/(response.digest+'.bin')
-        if not capture.exists():
-            temporary = capture.with_suffix('.'+str(threading.get_ident())+'.tmp')
-            temporary.write_bytes(response.body)
-            temporary.replace(capture)
+        try:
+            with capture_lock(capture):
+                if not capture.exists():
+                    write_bytes(capture,response.body)
+                elif capture.read_bytes() != response.body:
+                    raise ValueError('Website source capture failed hash verification')
+        except (OSError,ValueError) as exc:
+            diagnostic.update(outcome='failed',reason=f'Website source capture failed: {type(exc).__name__}')
+            failures.append('failed')
+            continue
         diagnostic.update(content_sha256=response.digest,retrieved_at=response.retrieved_at)
         if directory_url(response.url):
             diagnostic.update(outcome='withheld',reason='Directory/aggregator destination')
             failures.append("ambiguous")
             continue
         page = Page(response)
+        if (urlsplit(url).path.strip('/') or urlsplit(url).query) and not page_in_scope(response.url,url):
+            diagnostic.update(outcome='withheld',reason='Redirect left the candidate company page scope')
+            failures.append('ambiguous')
+            continue
         if client.browser:
             rendered=client.browser.render_if_needed(page,client)
-            if rendered:
+            if rendered and page_in_scope(rendered.url,response.url):
                 page=Page(rendered)
-        own = verify_site(page, proof_record, method, client, url)
+        verification_method=method if same_site(url,page.response.url) else 'public_search_lead'
+        own = verify_site(page, proof_record, verification_method, client, url)
         owner_page = page
         # A legal/contact page can prove the same site's owner. Never bridge hosts.
-        if not own and not (stated_numbers(page.root.text())-{str(record['organisasjonsnummer'])}):
-            contacts = [(u, n) for u, n in page.links() if same_site(u, response.url) and re.search(r"kontakt|contact|om-oss|about|impressum|personvern|privacy|vilkår|terms|legal", u + " " + n.text(), re.I)]
-            hints=[clean_url(u) for u in record.get('_website_proof_pages',[])]
-            hints=[u for u in hints if u and u!=response.url and same_site(u,response.url) and not (urlsplit(response.url).scheme=='https' and urlsplit(u).scheme!='https')]
-            contact_urls=list(dict.fromkeys(hints+[u for u,_ in contacts]))
-            for contact_url in contact_urls[:3 if hints else 2]:
+        if not own and not PARKED.search(page.root.text()) and not (stated_numbers(page.root.text())-{str(record['organisasjonsnummer'])}):
+            provenance=(record.get('_public_hints') or {}).get('provenance',{}).get(url,[])
+            hints = [clean_url(item.get('source_record')) for item in provenance]
+            hints.extend(clean_url(u) for u in record.get('_website_proof_pages',[]))
+            contact_urls=legal_pages(page,[u for u in hints if u and u!=page.response.url],home=page.response.url)
+            for contact_url in contact_urls[:3]:
                 fetched = client.get(contact_url, retries=0)
-                if fetched.status == 200 and same_site(fetched.url, response.url):
+                if fetched.status == 200 and legal_page_in_scope(fetched.url,page.response.url) and fetched.url!=page.response.url:
                     contact = Page(fetched)
-                    own = verify_site(contact, proof_record, method, client, url)
+                    if client.browser:
+                        rendered=client.browser.render_if_needed(contact,client)
+                        if rendered and legal_page_in_scope(rendered.url,page.response.url):
+                            contact=Page(rendered)
+                    own = verify_site(contact, proof_record, verification_method, client, url)
                     if own:
                         owner_page = contact
                         break

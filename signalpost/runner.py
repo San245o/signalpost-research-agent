@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 from .net import Budget, Client, utcnow
 from .records import Profile, atomic_write, canonical, refresh, validate, public_envelope
-from .registry import identity, accounts, roles, workplaces, registry_events
+from .registry import identity, accounts, roles, workplaces, registry_events,group_relationships
 from .web import collect_site
 from .search import Serper
 from .nav import NavIndex
@@ -36,6 +36,8 @@ def research(item, run_id, sources, client, seed=None, *, websites=True, candida
                 stage(profile, client)
             except Exception as exc:
                 profile.error(stage.__name__, f"{type(exc).__name__}: {exc}")
+        try:group_relationships(profile,client,record)
+        except (ValueError,TypeError,IndexError):profile.error('group_relationships','Group structure could not be parsed')
         if websites:
             try:
                 collect_site(profile, client, record, candidate_cap=candidate_cap, page_cap=page_cap)
@@ -109,8 +111,10 @@ def run_batch(items, output, *, run_id=None, snapshots=None, workers=8, max_seco
     def checkpoint():
         # An interrupted or unexpectedly failed run still leaves one explicit
         # terminal result per input. Finished results replace the failure markers.
-        body = ''.join(canonical(public_envelope(results.get(i, incomplete[i]))) + '\n'
-                       for i in range(len(items)))
+        from .publication import guard_batch
+        rows=[public_envelope(results.get(i,incomplete[i])) for i in range(len(items))]
+        guard_batch(rows)
+        body = ''.join(canonical(row)+'\n' for row in rows)
         atomic_write(journal, body)
         atomic_write(output / 'submission.jsonl', body)
     checkpoint()
@@ -280,6 +284,24 @@ def run_batch(items, output, *, run_id=None, snapshots=None, workers=8, max_seco
             env["errors"].append({"stage": "snapshot", "state": "failed", "message": "Snapshot persistence failed: " + type(exc).__name__})
             warnings.append("A snapshot could not be preserved; inspect per-company errors")
     ordered = [results[i] for i in range(len(items))]
+    from .publication import guard_batch,scrub_addresses
+    revised=guard_batch(ordered)
+    for env in ordered:
+        before=canonical(env)
+        scrub_addresses(env)
+        if canonical(env)!=before:
+            from .records import semantic_claims,summarize
+            env['refresh']['content_sha256']=hashlib.sha256(canonical(sorted(semantic_claims(env))).encode()).hexdigest()
+            env['refresh']['unchanged']=env['refresh']['content_sha256']==env['refresh'].get('previous_content_sha256')
+            env['summary']=summarize(env)
+            validate(env,sources)
+            if not any(row is env for row in revised):revised.append(env)
+    # Persist the guarded version so a later failed refresh cannot restore a
+    # profile that the cross-company check withheld.
+    for env in revised:
+        import re
+        key=re.sub(r'[^0-9A-Za-z_-]','_',env['organisation_number']) or 'invalid'
+        atomic_write(snapshot_dir/(key+'.current.json'),canonical({'source_directory':str(sources.resolve()),'envelope':env}))
     body = "".join(canonical(env) + "\n" for env in ordered)
     atomic_write(journal, body)
     atomic_write(output / "submission.jsonl", body)

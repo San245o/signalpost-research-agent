@@ -1,5 +1,46 @@
 # Verification
 
+## Recall and company attribution, version 3.4 — 1 December 2026
+
+Version 3.4 tries ownership-observed leads ahead of speculative candidates, evaluates distinct paths on a shared domain, and follows more relevant legal and contact pages within the verified site or branch. Exact-entity organisation markup and legal contact blocks can supply a public brand and general email or phone. Ambiguous and cross-company candidates are withheld. The Unicode parser and per-input checkpoints remain in the default CLI.
+
+Two keyless live runs used the same previously selected 100-company manifest, 14 workers, a 300-second deadline and a 2,000-request cap. The source audit checked bytes, citation spans and one terminal envelope per input.
+
+| Measurement | 3.3 baseline | 3.4 |
+| --- | ---: | ---: |
+| Completed companies | 100 | 100 |
+| Company errors | 0 | 0 |
+| Verified websites | 15 | 15 |
+| Companies with public profiles | 10 | 10 |
+| Companies with a website description | 14 | 14 |
+| Companies with hiring evidence | 1 | 1 |
+| Companies with dated external activity | 2 | 2 |
+| Companies with a general website email | 0 | 3 |
+| Companies with a general website phone | 0 | 1 |
+| Companies with a public brand name | 0 | 1 |
+| Outbound attempts | 1,337 | 1,280 |
+| Elapsed research time | 186.8 s | 170.0 s |
+
+The five added claims cover three companies. Live responses and timings can vary between runs. An offline replay of the revised run’s captures reproduced the website, public profile, brand and contact claims and completed all 100 inputs. It passed the saved-source and envelope audit with zero company errors. The release runtime fingerprint matches both runs.
+
+The standard-library suite ran 195 tests on Python 3.12.10 on Windows. 194 passed and one optional browser rendering test was skipped. See [verification.json](verification.json) for the runtime fingerprint and results. These measurements describe local acquisition and evidence integrity. Builderr’s official recall and precision require its checked fact collection and evaluation.
+
+## Acquisition and research viewer, version 3.3 — 29 November 2026
+
+The implementation adds public Ashby, Personio XML, Recruitee and Workable adapters alongside Teamtailor, Greenhouse and Lever, EU board routes, supported embedded career arrays, exact-employer/place Jobbnorge matching and a fresh NAV-to-ATS discovery route. A bounded individual-ad pass verifies employer identity, closure and expiry, including readable career slugs. Robots matching now supports specific agent groups, longest paths, Allow ties, wildcards and terminal anchors. Registry group relationships and fourteen separate-entity financial fields retain exact source spans and existing entity/period/currency gates.
+
+Briefs carry claim keys and source links, check numeric/quoted support and demote stale observations. The viewer loads source-rich profiles on demand, retains full-profile comparison/export, adds run-wide screens and cited refresh differences, and preserves company/tab/run views in links. Shared social-account collisions are withheld across legal entities, including refresh-carried values; repeated inputs are retained. The independent cache builder now ranks up to three ownership pages and supports resuming the entire supplied host list. The bundled observed index remains ten companies.
+
+`python -S -m unittest discover -s tests -t . -q` ran **184 tests: 183 passed and one optional rendering test was skipped**, locally on Windows with Python 3.12.10 and site packages disabled. The 24 new regression cases include public provider shapes, future/unlisted/wrong-tenant ads, NAV agency isolation, embedded board traversal, readable career slugs, body-only employer proof, structured employer/expiry contradictions, closure refresh, exact Jobbnorge employer/place and department semantics, group-tree scope, stale/social collisions, summary support and split viewer payloads. The existing Unicode framing, source integrity, duplicate input, budget and failure-checkpoint cases remain in the suite.
+
+A synthetic integration exercise ran three stages over three input positions representing two companies: initial acquisition, unchanged repeat and supported ad closure. Each stage produced three completed envelopes without company errors, used 33 of 60 allowed outbound attempts and passed the saved-source/hash/span/output audit. The closure stage withheld the closed job and cited both observations. Real network connections were blocked. These are generated source fixtures, not real-company accuracy or coverage measurements.
+
+A separate headless Edge/Playwright check passed on that output with no browser errors: index-only initial loading plus one company profile, six tabs, keyboard focus, reporting periods, comparison, source quotes, duplicate-aware search, complete selected-profile export, claim-based questions, run-wide financial screening and citations, research-view reload, refresh evidence, desktop, all tabs at 390px without horizontal overflow, and dark mode. Playwright is an optional developer tool; it is not imported by the default runtime. Reproduce viewer checks with `python scripts/check_viewer.py OUT` after generating a suitable multi-company output.
+
+The source archive includes the new runtime modules, regression cases and required source/licence notices; local comparison material, captures and credentials remain excluded. Current runtime fingerprints and verification scope are in [verification.json](verification.json); the prior Unicode report is retained in [verification-3-2.json](verification-3-2.json).
+
+No new live 100/1000-company benchmark, official evaluation, current cross-platform CI result or measured coverage gain is claimed for version 3.3. The existing CI matrix is configured for Windows/Linux/macOS and Python 3.11–3.13; this unpushed change was checked locally. Historical 100-company results below belong to version 3.1.
+
 ## Unicode transport correction, version 3.2
 
 The previously submitted code was reproduced with a valid two-record JSONL manifest containing Unicode line separators inside a metadata string. It exited with code 2 before creating submission.jsonl. The corrected executable accepts that same file and writes one terminal envelope per input. This zero-request entrypoint reproduction intentionally has no acquired company facts and emits failed research states; it establishes parsing and output behavior only.

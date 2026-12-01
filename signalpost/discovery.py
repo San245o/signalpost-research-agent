@@ -5,7 +5,7 @@ resolve to exactly this organisation; deprecated and ended statements are ignore
 """
 import re
 from datetime import datetime, timezone
-from .net import clean_url,host_of
+from .net import clean_url
 from .registry import json_document
 from .web import canonical_social, directory_url
 
@@ -67,7 +67,7 @@ def enrich_public_hints(profile, client, record):
                 site = clean_url(value)
                 if site and not directory_url(site) and site not in websites:
                     websites.append(site)
-                    record.setdefault('_live_identity_bridges',{})[host_of(site)]={'response':response,'span':spans[proof_path]}
+                    record.setdefault('_live_website_proofs',{})[site]={'response':response,'span':spans[proof_path]}
             # Only graph-listed accounts also present in the original public
             # hints are considered; graph identity and account bytes are cited.
             expected = {found[0] for value in hints.get('social_urls',[]) if (found:=canonical_social(value))}

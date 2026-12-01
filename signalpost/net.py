@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit, urlunsplit
-from urllib.robotparser import RobotFileParser
+from .robots import RobotsPolicy
 
 USER_AGENT = "SignalpostRetry/1.0"
 OFFICIAL_HOSTS = {"data.brreg.no", "pam-stilling-feed.nav.no"}
@@ -269,8 +269,7 @@ class Client:
             if result.status == 404:
                 self.robots[origin] = True
             elif result.status == 200:
-                rp = RobotFileParser()
-                rp.parse(result.text.splitlines())
+                rp = RobotsPolicy(result.text.split('\n'))
                 self.robots[origin] = rp
                 self.robots_delay[origin] = rp.crawl_delay(USER_AGENT) or rp.crawl_delay("*") or 0
             else:

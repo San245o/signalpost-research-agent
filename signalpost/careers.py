@@ -6,7 +6,7 @@ from .web import same_site,stated_numbers,parse_date,words
 CAREERS=re.compile(r'career|karriere|\bjobs?\b|jobb|ledig|stilling|vacanc|open positions',re.I)
 NO_OPENINGS=re.compile(r'ingen (?:ledige|åpne)|no (?:current |open |available )?(?:vacancies|positions|openings|jobs)|not (?:currently )?hiring',re.I)
 DETAIL=re.compile(r'/(?:stillinger?|positions?|vacancies|openings?|annonser?)/[^/?#]+|/(?:jobs?|careers?|karriere)/\d{4,}[^/?#]*|[?&](?:jobid|job_id|finnkode|positionid)=\d+|/stilling/[a-f0-9-]{36}',re.I)
-BAD=re.compile(r'^(?:read more|les mer|apply now|søk nå|see details|se alle|view all|careers?|jobs?)$|open application|åpen søknad|talent pool|privacy|cookie',re.I)
+BAD=re.compile(r'^(?:read more|les mer|apply now|søk nå|see details|se alle|view all|careers?|jobs?)$|open application|åpen søknad|open søknad|talent pool|spontaneous application|general application|privacy|cookie',re.I)
 NON_ROLE=re.compile(r'/(?:people|employees|team|departments|locations|news|blog|stories|events|login|admin)(?:/|$)',re.I)
 
 
@@ -108,7 +108,12 @@ def listed_roles(profile,page,record,home,*,linked_from=None,on_ats=lambda u:Fal
     for url,node in page.links():
         if url in seen or NON_ROLE.search(urlsplit(url).path):continue
         if not DETAIL.search(url):
-            if re.search(r'/jobs?/[^/]+',url,re.I):
+            if re.search(r'/(?:jobs?|careers?|karriere)/[^/?#]+',urlsplit(url).path,re.I) and (same_site(url,page.response.url) or on_ats(url)):
+                title,span=_card(page,node)
+                if 6<=len(title)<=180 and not BAD.search(title):
+                    if not hasattr(profile,'_job_candidates'):profile._job_candidates=[]
+                    if len(profile._job_candidates)<32:
+                        profile._job_candidates.append({'title':title,'url':url,'response':page.response,'span':span,'linked_from':linked_from or home})
                 profile.data.setdefault('crawl_attempts',[]).append({'url':url,'kind':'unconfirmed_career_role','title':node.text(),'outcome':'withheld','reason':'Link alone does not establish an individual vacancy'})
             continue
         if not same_site(url,page.response.url) and not on_ats(url):continue
@@ -122,6 +127,10 @@ def listed_roles(profile,page,record,home,*,linked_from=None,on_ats=lambda u:Fal
         seen.add(url);roles.append((title,url,span))
     offsite=any(not same_site(url,page.response.url) for _,url,_ in roles)
     for title,url,span in roles[:8]:
+        if not hasattr(profile,'_job_candidates'):profile._job_candidates=[]
+        profile._job_candidates.append({'title':title,'url':url,
+            'response':page.response,'span':span,'linked_from':linked_from or home})
+    for title,url,span in roles[:8]:
         if len(roles)<2 and not offsite:
             profile.data.setdefault('crawl_attempts',[]).append({'url':url,'kind':'unconfirmed_career_role','title':title,'outcome':'withheld','reason':'Insufficient evidence of a role listing'})
             continue
@@ -134,3 +143,107 @@ def listed_roles(profile,page,record,home,*,linked_from=None,on_ats=lambda u:Fal
                     'relationship':'role_listed_on_verified_careers_page; individual_ad_status_not_confirmed'},
                     page.response,span,'company_owned' if own else 'company_ats_page',
                     confidence=.95,method='dom_career_role_card',linked_from=linked_from or home)
+
+
+CLOSED=re.compile(r'stillingen (?:er |nå |er nå )?(?:besatt|stengt)|annonsen (?:er )?(?:utløpt|avsluttet)|fristen er utløpt|'
+                  r'no longer accepting|position (?:has been |is )?filled|job (?:has |is )?closed|applications? (?:are )?closed',re.I)
+AD_MARKERS=(r'arbeidsoppgaver|responsibilities|duties',r'kvalifikasjon|qualifications|requirements|fagbrev',
+            r'søknadsfrist|apply by|application deadline',r'send (?:din |your )?(?:søknad|application|cv)|apply now|søk (?:her|nå|på stillingen)')
+
+
+def verify_ad(profile,page,record,home,candidate):
+    """Return open/closed/unknown; a footer alone never names the employer."""
+    from datetime import datetime,timezone
+    from .content import content_nodes
+    from .web import company_words,valid_org
+    body=' '.join(n.text() for n in content_nodes(page,{'p','li','h1','h2','h3','dt','dd','span','a','button'}))
+    status_parts=[]
+    for node in page.root.all({'p','span','div'}):
+        if len(node.text())>300:continue
+        ancestor=node;chrome=False
+        while ancestor:
+            if ancestor.tag in {'footer','nav'}:chrome=True;break
+            ancestor=ancestor.parent
+        if not chrome:status_parts.append(node.text())
+    headings=[n.text() for n in page.root.all({'h1'})]
+    if re.search(r'/(?:login|signin|search)(?:/|$)',urlsplit(page.response.url).path,re.I):return 'unknown'
+    if CLOSED.search(body+' '+' '.join(status_parts)) or any(BAD.search(t) for t in headings):return 'closed'
+    raw_deadline=re.search(r'(?:søknadsfrist|application deadline|apply by)\s*:?\s*(.{6,50})',body,re.I)
+    expiry=parse_date(raw_deadline[1]) if raw_deadline else None
+    today=datetime.now(timezone.utc).date()
+    if expiry and expiry<today:return 'closed'
+    if raw_deadline and not expiry and not re.search(r'snarest|løpende|as soon|ongoing',raw_deadline[1],re.I):return 'unknown'
+    if len(headings)!=1 or not 3<=len(headings[0])<=180 or sum(bool(re.search(pattern,body,re.I)) for pattern in AD_MARKERS)<2:return 'unknown'
+    title=headings[0]
+    # A generic error page or a linked story is not an advertisement.
+    if re.search(r'not found|finnes ikke|møt |meet our|404|error|logg inn',title,re.I):return 'unknown'
+    expected=company_words(candidate['title']);actual=company_words(title)
+    if expected and not (set(expected)&set(actual)):return 'unknown'
+    names=[record.get('navn',''),*record.get('_operating_names',[])]
+    wanted=[words(n) for n in names if n]
+    text_words=words(body)
+    named=next((name for name,parts in zip([n for n in names if n],wanted)
+                if parts and any(text_words[i:i+len(parts)]==parts for i in range(len(text_words)-len(parts)+1))),None)
+    identifiers=stated_numbers(body)
+    own_ids={profile.org}|{str(c['value'].get('organisation_number')) for c in profile.data['claims']
+                         if c['field']=='workplace' and c['availability']=='available' and isinstance(c['value'],dict)}
+    if identifiers-own_ids:return 'unknown'
+    if not named and not identifiers&own_ids:return 'unknown'
+    # Structured explicit employers override page ownership and brand mentions.
+    for item,_ in page.structured():
+        if 'JobPosting' not in str(item.get('@type')):continue
+        until=parse_date(item.get('validThrough'));posted=parse_date(item.get('datePosted'))
+        if until and until<today:return 'closed'
+        if item.get('validThrough') and not until or posted and posted>today:return 'unknown'
+        employer=item.get('hiringOrganization') or {}
+        if isinstance(employer,dict):
+            raw=' '.join(str(employer.get(k) or '') for k in ('identifier','taxID','vatID'))
+            numbers={''.join(m.groups()) for m in re.finditer(r'(?<!\d)(\d{3})[ .]?(\d{3})[ .]?(\d{3})(?!\d)',raw)}
+            if {n for n in numbers if valid_org(n)}-own_ids:return 'unknown'
+        if isinstance(employer,dict) and employer.get('name'):
+            from .ats import issuer_matches
+            if not any(issuer_matches(employer['name'],{'navn':n}) for n in names):return 'unknown'
+    advertised_role(profile,record,title,page.response.url,page.response,page.raw,
+                    expires=expiry,source_class='company_owned' if same_site(page.response.url,home) else 'company_ats_page',
+                    method='individual_ad_page',provenance=[(candidate['response'],candidate['span'])])
+    claim=next(c for c in profile.data['claims'] if c['field']=='hiring_signal' and c['availability']=='available' and c['value'].get('url')==page.response.url)
+    if not is_recruiter(record):
+        claim['value'].update(relationship='employer_verified_open_ad',direct_employer_verified=True,
+                              employer_name=named or record.get('navn'),status='open_at_retrieval')
+    if page.response.url!=candidate['url']:
+        profile.data['claims']=[c for c in profile.data['claims'] if not(c['field']=='hiring_signal' and isinstance(c.get('value'),dict) and c['value'].get('url')==candidate['url'])]
+    return 'open'
+
+
+def inline_ads(profile,page,record,home):
+    """Separate headed advertisements retain their own anchors and source blocks."""
+    from urllib.parse import quote
+    from .content import content_nodes
+    if not same_site(page.response.url,home):return
+    headings=[n for n in content_nodes(page,{'h2','h3'}) if 3<=len(n.text())<=100 and not BAD.search(n.text())]
+    for heading in headings:
+        parent=heading.parent
+        if parent is None:continue
+        siblings=parent.children
+        try:start=siblings.index(heading)
+        except ValueError:continue
+        block=[heading]
+        for sibling in siblings[start+1:]:
+            if hasattr(sibling,'tag') and sibling.tag in {'h2','h3'}:break
+            if hasattr(sibling,'tag'):block.append(sibling)
+        if len(block)<2:continue
+        end=max(n.end for n in block);span=page.raw[heading.start:end]
+        text=' '.join(n.text() for n in block)
+        if len(text)>15000 or CLOSED.search(text) or NO_OPENINGS.search(text):continue
+        if sum(bool(re.search(pattern,text,re.I)) for pattern in AD_MARKERS)<3:continue
+        if not re.search(AD_MARKERS[-1],text,re.I):continue
+        # The site is verified, but heading-only slogans still do not become roles.
+        if re.search(r'^(?:vi tilbyr|we offer|om oss|about|kvalifikasjon|arbeidsoppgaver|søknad|velkommen|join us|bli med)',heading.text(),re.I):continue
+        deadline=re.search(r'(?:søknadsfrist|application deadline|apply by)\s*:?\s*(.{6,50})',text,re.I)
+        expiry=parse_date(deadline[1]) if deadline else None
+        from datetime import datetime,timezone
+        if expiry and expiry<datetime.now(timezone.utc).date():continue
+        if deadline and not expiry and not re.search(r'snarest|løpende|ongoing',deadline[1],re.I):continue
+        url=page.response.url.split('#')[0]+'#:~:text='+quote(heading.text(),safe='')
+        advertised_role(profile,record,heading.text(),url,page.response,span,expires=expiry,
+                        source_class='company_owned',method='headed_inline_advertisement')

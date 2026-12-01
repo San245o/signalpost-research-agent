@@ -13,6 +13,7 @@ def summarize(env):
         if not used:return
         if any(c.get('stale') for c in used):text+=' Last supported observation; not reverified in this run.'
         sentences.append({'text':text,'fields':list(dict.fromkeys(c['field'] for c in used)),
+                          'claim_keys':list(dict.fromkeys(c.get('claim_key') for c in used if c.get('claim_key'))),
                           'evidence_ids':list(dict.fromkeys(e for c in used for e in c['evidence_ids']))})
     def amount(c):
         v=c['value'];currency=v.get('currency') or '(currency not stated)'
@@ -54,6 +55,8 @@ def summarize(env):
     if equity:sentence('Filed equity was '+amount(equity)+(' (negative equity).' if equity['value']['amount']<0 else '.'),[equity])
     leaders=[c for c in rows('leader') if c['value'].get('role_code') in {'DAGL','LEDE'}][:3]
     if leaders:sentence('Registered leadership: '+'; '.join(c['value']['name']+' ('+c['value']['role']+')' for c in leaders)+'.',leaders)
+    for relation in rows('group_relationship')[:5]:
+        sentence('Registered group '+relation['value']['relationship'].replace('_',' ')+': '+relation['value']['name']+'.',[relation])
     for field,prefix in [('official_website','Verified website: '),('employee_count','Registered employees: '),('founded_date','Registered founding date: ')]:
         c=first(field)
         if c:sentence(prefix+str(c['value'])+'.',[c])
@@ -67,15 +70,15 @@ def summarize(env):
     jobs=rows('hiring_signal');job=next(iter(jobs),None)
     if job:
         recruiter=[c for c in jobs if c['value'].get('relationship')=='recruiter_advertisement']
-        listed=[c for c in jobs if c['value'].get('relationship') and c not in recruiter]
-        direct=[c for c in jobs if not c['value'].get('relationship')]
+        direct=[c for c in jobs if not c['value'].get('relationship') or c['value'].get('direct_employer_verified')]
+        listed=[c for c in jobs if c['value'].get('relationship') and c not in recruiter and c not in direct]
         if recruiter:sentence(f'{len(recruiter)} recruiter-advertised role(s) were observed; these do not establish jobs at the recruiter.',recruiter)
         if listed:sentence(f'{len(listed)} advertised or listed role(s) were observed; individual status and direct employment remain unconfirmed.',listed)
-        if direct:sentence(f'{len(direct)} job posting(s) with supported employer and date evidence were found.',direct)
+        if direct:sentence(f'{len(direct)} job posting(s) with supported employer identity were found; dates and status are qualified in the individual records.',direct)
         value=job['value']
         if value.get('relationship')=='recruiter_advertisement':sentence('Recruiter-advertised role: '+value['title']+' (observed '+value['observed_at']+'); employment at the recruiter is not established.',[job])
-        elif value.get('relationship'):sentence('Role advertised or listed by the company: '+value['title']+' (observed '+value['observed_at']+'; direct employer not independently confirmed).',[job])
-        else:sentence('A supported job posting: '+value['title']+' ('+value['date']+').',[job])
+        elif value.get('relationship') and not value.get('direct_employer_verified'):sentence('Role advertised or listed by the company: '+value['title']+' (observed '+value['observed_at']+'; direct employer not independently confirmed).',[job])
+        else:sentence('A supported job posting: '+value['title']+' ('+(value.get('date') or 'observed '+value.get('observed_at','')+'; publication date not stated')+').',[job])
     events=rows('dated_activity')
     events.sort(key=lambda c:(c['value'].get('publisher_type')=='company_published',c['value'].get('date','')),reverse=True)
     if events:
@@ -107,13 +110,15 @@ def summarize(env):
     for c,label in [(result,'The latest filed annual result is a loss.'),(equity,'The latest filed equity is negative.')]:
         if c and c['value']['amount']<0:signals.append({'kind':'filing_observation','text':label,'evidence_ids':c['evidence_ids'],'period':c.get('reporting_period')})
     summary['signals']=signals
+    from .brief import enrich_summary
+    enrich_summary(summary,env)
     return summary
 
 
 def business_sections(env,sentences):
     groups=[('business','What does the company do?',{'legal_name','legal_form','industry','business_description','site_description','operating_status'}),
             ('financials','How is the company doing?',{'revenue','annual_result','operating_result','equity','total_assets','total_debt'}),
-            ('people','Who runs the company?',{'leader'}),
+            ('people','Who runs the company?',{'leader','group_relationship'}),
             ('locations','Where does it operate?',{'workplace','registered_business_address'}),
             ('hiring','What hiring evidence is available?',{'hiring_signal','employee_count'}),
             ('activity','What has it published and where is it online?',{'dated_activity','official_website','company_profile'})]
